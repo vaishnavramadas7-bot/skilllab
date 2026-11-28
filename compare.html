@@ -1,0 +1,794 @@
+{% extends "base.html" %}
+{% block title %}Compare Detections — DetectVision{% endblock %}
+
+{% block content %}
+{% set d1 = det1 if det1 is defined and det1 else (detection1 if detection1 is defined else none) %}
+{% set d2 = det2 if det2 is defined and det2 else (detection2 if detection2 is defined else none) %}
+{% set list1 = detections1 if detections1 is defined and detections1 is not none else [] %}
+{% set list2 = detections2 if detections2 is defined and detections2 is not none else [] %}
+
+<style>
+    .compare-page {
+        max-width: 1320px;
+        margin: 0 auto;
+    }
+
+    .compare-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .compare-topbar .back-btn {
+        margin-bottom: 0;
+    }
+
+    .compare-header {
+        margin-bottom: 1.75rem;
+    }
+
+    .compare-header h1 {
+        font-size: 1.8rem;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 0.4rem;
+    }
+
+    .compare-header h1 i {
+        color: var(--accent);
+    }
+
+    .compare-header p {
+        color: var(--text-secondary);
+        font-size: 0.95rem;
+    }
+
+    .compare-selector-card {
+        background: var(--bg-glass);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.5rem;
+        margin-bottom: 2rem;
+        box-shadow: var(--shadow);
+    }
+
+    .compare-selector-form {
+        display: grid;
+        grid-template-columns: 1fr 1fr auto;
+        gap: 1rem;
+        align-items: end;
+    }
+
+    .compare-select-group label {
+        display: block;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-bottom: 0.45rem;
+    }
+
+    .compare-select-group label i {
+        color: var(--accent);
+        margin-right: 5px;
+    }
+
+    .compare-select {
+        width: 100%;
+        padding: 0.75rem 1rem;
+        background: var(--bg-input);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text-primary);
+        font-size: 0.92rem;
+        font-family: inherit;
+        transition: var(--transition);
+    }
+
+    .compare-select:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .compare-select option {
+        background: #1a1a1f;
+        color: #f0f0f2;
+    }
+
+    /* Summary & Difference Highlights */
+    .compare-summary-box {
+        background: var(--bg-glass);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.5rem;
+        margin-bottom: 2rem;
+        box-shadow: var(--shadow);
+    }
+
+    .compare-summary-box h2 {
+        font-size: 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 1.2rem;
+    }
+
+    .compare-summary-box h2 i {
+        color: var(--accent2);
+    }
+
+    .compare-headline {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 1rem 1.25rem;
+        border-radius: var(--radius-sm);
+        background: rgba(20, 184, 166, 0.1);
+        border: 1px solid rgba(20, 184, 166, 0.25);
+        color: var(--text-primary);
+        font-size: 1.05rem;
+        font-weight: 600;
+        margin-bottom: 1.25rem;
+    }
+
+    .compare-headline i {
+        color: var(--accent);
+        font-size: 1.2rem;
+    }
+
+    .diff-groups-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+    }
+
+    .diff-group-card {
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 1rem 1.1rem;
+    }
+
+    .diff-group-card.shared {
+        border-color: rgba(59, 130, 246, 0.3);
+        background: rgba(59, 130, 246, 0.06);
+    }
+
+    .diff-group-card.unique-a {
+        border-color: rgba(20, 184, 166, 0.35);
+        background: rgba(20, 184, 166, 0.06);
+    }
+
+    .diff-group-card.unique-b {
+        border-color: rgba(245, 158, 11, 0.35);
+        background: rgba(245, 158, 11, 0.06);
+    }
+
+    .diff-group-label {
+        font-size: 0.82rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--text-secondary);
+        margin-bottom: 0.65rem;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .diff-group-card.shared .diff-group-label i { color: var(--info); }
+    .diff-group-card.unique-a .diff-group-label i { color: var(--accent); }
+    .diff-group-card.unique-b .diff-group-label i { color: var(--accent2); }
+
+    .diff-tag-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        align-items: center;
+    }
+
+    .diff-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        text-transform: capitalize;
+    }
+
+    .diff-tag-shared {
+        background: rgba(59, 130, 246, 0.16);
+        color: #93c5fd;
+        border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    .diff-tag-a {
+        background: rgba(20, 184, 166, 0.16);
+        color: #5eead4;
+        border: 1px solid rgba(20, 184, 166, 0.35);
+    }
+
+    .diff-tag-b {
+        background: rgba(245, 158, 11, 0.16);
+        color: #fcd34d;
+        border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .diff-none {
+        color: var(--text-muted);
+        font-size: 0.88rem;
+        font-style: italic;
+    }
+
+    /* Two-column Comparison */
+    .compare-columns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+        margin-bottom: 2rem;
+    }
+
+    .compare-column {
+        background: var(--bg-glass);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: var(--shadow);
+    }
+
+    .compare-column.col-a {
+        border-top: 3px solid var(--accent);
+    }
+
+    .compare-column.col-b {
+        border-top: 3px solid var(--accent2);
+    }
+
+    .compare-col-header {
+        padding: 1.15rem 1.3rem;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
+
+    .compare-col-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .col-pill {
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        flex-shrink: 0;
+    }
+
+    .col-pill-a {
+        background: rgba(20, 184, 166, 0.18);
+        color: #5eead4;
+        border: 1px solid rgba(20, 184, 166, 0.35);
+    }
+
+    .col-pill-b {
+        background: rgba(245, 158, 11, 0.18);
+        color: #fcd34d;
+        border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .compare-col-name {
+        font-size: 1rem;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .compare-col-meta {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+    }
+
+    .compare-col-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.75rem;
+        padding: 1rem 1.3rem;
+        border-bottom: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.18);
+    }
+
+    .mini-stat {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 0.7rem 0.85rem;
+        text-align: center;
+    }
+
+    .mini-stat-value {
+        font-size: 1.25rem;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+
+    .mini-stat-label {
+        font-size: 0.74rem;
+        color: var(--text-secondary);
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        margin-top: 0.2rem;
+    }
+
+    .compare-objects-section {
+        padding: 1.2rem 1.3rem;
+        flex: 1;
+    }
+
+    .compare-objects-section h3 {
+        font-size: 0.98rem;
+        font-weight: 600;
+        margin-bottom: 0.85rem;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-primary);
+    }
+
+    .compare-objects-section h3 i {
+        color: var(--accent);
+    }
+
+    .compare-object-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        max-height: 380px;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
+
+    .compare-object-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.65rem 0.85rem;
+        border-radius: var(--radius-sm);
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+        transition: var(--transition);
+    }
+
+    .compare-object-item.is-unique-a {
+        background: rgba(20, 184, 166, 0.1);
+        border-color: rgba(20, 184, 166, 0.45);
+        box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .compare-object-item.is-unique-b {
+        background: rgba(245, 158, 11, 0.1);
+        border-color: rgba(245, 158, 11, 0.45);
+        box-shadow: inset 3px 0 0 var(--accent2);
+    }
+
+    .obj-left {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        flex-wrap: wrap;
+    }
+
+    .obj-index {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        min-width: 22px;
+    }
+
+    .diff-status-badge {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        padding: 0.15rem 0.5rem;
+        border-radius: 999px;
+    }
+
+    .diff-status-badge.only-a {
+        background: rgba(20, 184, 166, 0.22);
+        color: #5eead4;
+    }
+
+    .diff-status-badge.only-b {
+        background: rgba(245, 158, 11, 0.22);
+        color: #fcd34d;
+    }
+
+    .diff-status-badge.shared {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-secondary);
+    }
+
+    @media (max-width: 900px) {
+        .compare-selector-form,
+        .compare-columns,
+        .diff-groups-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<div class="compare-page">
+    <div class="compare-topbar">
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline back-btn">
+            <i class="fas fa-arrow-left"></i> Back to Dashboard
+        </a>
+        {% if url_for is defined %}
+        <a href="{{ url_for('gallery') }}" class="btn btn-outline">
+            <i class="fas fa-images"></i> Browse Gallery
+        </a>
+        {% endif %}
+    </div>
+
+    <div class="compare-header">
+        <h1><i class="fas fa-columns"></i> Compare Two Images</h1>
+        <p>Inspect two object detection results side by side and highlight class &amp; count differences.</p>
+    </div>
+
+    <!-- Selection Form (when history detections are available) -->
+    {% if detections is defined and detections %}
+    <div class="compare-selector-card">
+        <form method="GET" action="{{ url_for('compare') }}" class="compare-selector-form">
+            <div class="compare-select-group">
+                <label for="id1"><i class="fas fa-image"></i> Image A</label>
+                <select name="id1" id="id1" class="compare-select" required>
+                    <option value="">Select first detection…</option>
+                    {% for item in detections %}
+                    <option value="{{ item['id'] }}" {% if d1 and d1['id'] == item['id'] %}selected{% endif %}>
+                        #{{ item['id'] }} — {{ item['original_name'] }} ({{ item['total_objects'] }} obj, {{ item['avg_confidence'] }}%)
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="compare-select-group">
+                <label for="id2"><i class="fas fa-image"></i> Image B</label>
+                <select name="id2" id="id2" class="compare-select" required>
+                    <option value="">Select second detection…</option>
+                    {% for item in detections %}
+                    <option value="{{ item['id'] }}" {% if d2 and d2['id'] == item['id'] %}selected{% endif %}>
+                        #{{ item['id'] }} — {{ item['original_name'] }} ({{ item['total_objects'] }} obj, {{ item['avg_confidence'] }}%)
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-balance-scale"></i> Compare
+            </button>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if d1 and d2 %}
+    {# Compute unique/shared classes robustly whether summary1/summary2 were provided or not #}
+    {% set ns = namespace(classes1=[], classes2=[], shared=[], unique_a=[], unique_b=[], all_classes=[]) %}
+
+    {% if summary1 is defined and summary1 is not none %}
+        {% for cls in summary1.keys() %}
+            {% if cls not in ns.classes1 %}
+                {% set _ = ns.classes1.append(cls) %}
+            {% endif %}
+        {% endfor %}
+    {% else %}
+        {% for det in list1 %}
+            {% if det['class'] not in ns.classes1 %}
+                {% set _ = ns.classes1.append(det['class']) %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    {% if summary2 is defined and summary2 is not none %}
+        {% for cls in summary2.keys() %}
+            {% if cls not in ns.classes2 %}
+                {% set _ = ns.classes2.append(cls) %}
+            {% endif %}
+        {% endfor %}
+    {% else %}
+        {% for det in list2 %}
+            {% if det['class'] not in ns.classes2 %}
+                {% set _ = ns.classes2.append(det['class']) %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    {% for cls in ns.classes1 | sort %}
+        {% if cls in ns.classes2 %}
+            {% set _ = ns.shared.append(cls) %}
+        {% else %}
+            {% set _ = ns.unique_a.append(cls) %}
+        {% endif %}
+        {% if cls not in ns.all_classes %}
+            {% set _ = ns.all_classes.append(cls) %}
+        {% endif %}
+    {% endfor %}
+
+    {% for cls in ns.classes2 | sort %}
+        {% if cls not in ns.classes1 %}
+            {% set _ = ns.unique_b.append(cls) %}
+        {% endif %}
+        {% if cls not in ns.all_classes %}
+            {% set _ = ns.all_classes.append(cls) %}
+        {% endif %}
+    {% endfor %}
+
+    {% set total1 = d1['total_objects'] if d1['total_objects'] is defined else (list1 | length) %}
+    {% set total2 = d2['total_objects'] if d2['total_objects'] is defined else (list2 | length) %}
+    {% set ucls1 = d1['unique_classes'] if d1['unique_classes'] is defined else (ns.classes1 | length) %}
+    {% set ucls2 = d2['unique_classes'] if d2['unique_classes'] is defined else (ns.classes2 | length) %}
+    {% set avg1 = d1['avg_confidence'] if d1['avg_confidence'] is defined else 0.0 %}
+    {% set avg2 = d2['avg_confidence'] if d2['avg_confidence'] is defined else 0.0 %}
+    {% set diff_ab = total1 - total2 %}
+    {% set diff_ba = total2 - total1 %}
+
+    <!-- Comparison Summary Section -->
+    <section class="compare-summary-box">
+        <h2><i class="fas fa-chart-pie"></i> Comparison Summary</h2>
+
+        <div class="compare-headline">
+            <i class="fas fa-exchange-alt"></i>
+            <span>
+                {% if diff_ab > 0 %}
+                    Image A has {{ diff_ab }} more object{{ 's' if diff_ab != 1 }}
+                {% elif diff_ba > 0 %}
+                    Image B has {{ diff_ba }} more object{{ 's' if diff_ba != 1 }}
+                {% else %}
+                    Image A and Image B have the same number of objects ({{ total1 }})
+                {% endif %}
+            </span>
+        </div>
+
+        <div class="diff-groups-grid">
+            <div class="diff-group-card shared">
+                <div class="diff-group-label">
+                    <i class="fas fa-link"></i> Shared classes:
+                </div>
+                <div class="diff-tag-list">
+                    {% if ns.shared %}
+                        {% for cls in ns.shared %}
+                        <span class="diff-tag diff-tag-shared">{{ cls }}</span>
+                        {% endfor %}
+                    {% else %}
+                        <span class="diff-none">None</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="diff-group-card unique-a">
+                <div class="diff-group-label">
+                    <i class="fas fa-star"></i> Unique to A:
+                </div>
+                <div class="diff-tag-list">
+                    {% if ns.unique_a %}
+                        {% for cls in ns.unique_a %}
+                        <span class="diff-tag diff-tag-a">{{ cls }}</span>
+                        {% endfor %}
+                    {% else %}
+                        <span class="diff-none">None</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="diff-group-card unique-b">
+                <div class="diff-group-label">
+                    <i class="fas fa-star"></i> Unique to B:
+                </div>
+                <div class="diff-tag-list">
+                    {% if ns.unique_b %}
+                        {% for cls in ns.unique_b %}
+                        <span class="diff-tag diff-tag-b">{{ cls }}</span>
+                        {% endfor %}
+                    {% else %}
+                        <span class="diff-none">None</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Side-by-Side Two-Column Layout -->
+    <section class="compare-columns">
+        <!-- Column A -->
+        <div class="compare-column col-a">
+            <div class="compare-col-header">
+                <div class="compare-col-title">
+                    <span class="col-pill col-pill-a">Image A</span>
+                    <span class="compare-col-name" title="{{ d1['original_name'] }}">{{ d1['original_name'] }}</span>
+                </div>
+                {% if d1['id'] is defined %}
+                <a href="{{ url_for('result', detection_id=d1['id']) }}" class="btn btn-sm btn-outline">
+                    <i class="fas fa-external-link-alt"></i> Details
+                </a>
+                {% endif %}
+            </div>
+
+            <div class="image-wrapper">
+                <img src="{{ url_for('static', filename='uploads/' + d1['result_image']) }}"
+                     alt="Detection Result A — {{ d1['original_name'] }}" loading="lazy">
+            </div>
+
+            <div class="compare-col-stats">
+                <div class="mini-stat">
+                    <div class="mini-stat-value">{{ total1 }}</div>
+                    <div class="mini-stat-label">Total Objects</div>
+                </div>
+                <div class="mini-stat">
+                    <div class="mini-stat-value">{{ ucls1 }}</div>
+                    <div class="mini-stat-label">Classes</div>
+                </div>
+                <div class="mini-stat">
+                    <div class="mini-stat-value">{{ avg1 }}%</div>
+                    <div class="mini-stat-label">Avg Confidence</div>
+                </div>
+            </div>
+
+            <div class="compare-objects-section">
+                <h3>
+                    <i class="fas fa-list-ul"></i> Detected Objects ({{ list1|length }})
+                    {% if d1['created_at'] is defined %}
+                    <span class="compare-col-meta" style="margin-left:auto;">
+                        <i class="fas fa-clock"></i> {{ d1['created_at'] }}
+                    </span>
+                    {% endif %}
+                </h3>
+                {% if list1 %}
+                <div class="compare-object-list">
+                    {% for det in list1 %}
+                    {% set is_only_a = det['class'] in ns.unique_a %}
+                    <div class="compare-object-item {% if is_only_a %}is-unique-a{% endif %}">
+                        <div class="obj-left">
+                            <span class="obj-index">#{{ loop.index }}</span>
+                            <span class="object-badge">{{ det['class'] }}</span>
+                            {% if is_only_a %}
+                            <span class="diff-status-badge only-a">Only in A</span>
+                            {% else %}
+                            <span class="diff-status-badge shared">Shared</span>
+                            {% endif %}
+                        </div>
+                        <div class="confidence-inline">
+                            <span class="conf-value {% if det['confidence'] >= 80 %}high{% elif det['confidence'] >= 50 %}medium{% else %}low{% endif %}">
+                                {{ det['confidence'] }}%
+                            </span>
+                            <div class="conf-bar-small">
+                                <div class="conf-fill-small" style="width: {{ det['confidence'] }}%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="empty-state" style="padding: 2rem 1rem;">
+                    <i class="fas fa-ghost"></i>
+                    <h3>No objects detected</h3>
+                    <p>No objects were found in Image A.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Column B -->
+        <div class="compare-column col-b">
+            <div class="compare-col-header">
+                <div class="compare-col-title">
+                    <span class="col-pill col-pill-b">Image B</span>
+                    <span class="compare-col-name" title="{{ d2['original_name'] }}">{{ d2['original_name'] }}</span>
+                </div>
+                {% if d2['id'] is defined %}
+                <a href="{{ url_for('result', detection_id=d2['id']) }}" class="btn btn-sm btn-outline">
+                    <i class="fas fa-external-link-alt"></i> Details
+                </a>
+                {% endif %}
+            </div>
+
+            <div class="image-wrapper">
+                <img src="{{ url_for('static', filename='uploads/' + d2['result_image']) }}"
+                     alt="Detection Result B — {{ d2['original_name'] }}" loading="lazy">
+            </div>
+
+            <div class="compare-col-stats">
+                <div class="mini-stat">
+                    <div class="mini-stat-value">{{ total2 }}</div>
+                    <div class="mini-stat-label">Total Objects</div>
+                </div>
+                <div class="mini-stat">
+                    <div class="mini-stat-value">{{ ucls2 }}</div>
+                    <div class="mini-stat-label">Classes</div>
+                </div>
+                <div class="mini-stat">
+                    <div class="mini-stat-value">{{ avg2 }}%</div>
+                    <div class="mini-stat-label">Avg Confidence</div>
+                </div>
+            </div>
+
+            <div class="compare-objects-section">
+                <h3>
+                    <i class="fas fa-list-ul"></i> Detected Objects ({{ list2|length }})
+                    {% if d2['created_at'] is defined %}
+                    <span class="compare-col-meta" style="margin-left:auto;">
+                        <i class="fas fa-clock"></i> {{ d2['created_at'] }}
+                    </span>
+                    {% endif %}
+                </h3>
+                {% if list2 %}
+                <div class="compare-object-list">
+                    {% for det in list2 %}
+                    {% set is_only_b = det['class'] in ns.unique_b %}
+                    <div class="compare-object-item {% if is_only_b %}is-unique-b{% endif %}">
+                        <div class="obj-left">
+                            <span class="obj-index">#{{ loop.index }}</span>
+                            <span class="object-badge">{{ det['class'] }}</span>
+                            {% if is_only_b %}
+                            <span class="diff-status-badge only-b">Only in B</span>
+                            {% else %}
+                            <span class="diff-status-badge shared">Shared</span>
+                            {% endif %}
+                        </div>
+                        <div class="confidence-inline">
+                            <span class="conf-value {% if det['confidence'] >= 80 %}high{% elif det['confidence'] >= 50 %}medium{% else %}low{% endif %}">
+                                {{ det['confidence'] }}%
+                            </span>
+                            <div class="conf-bar-small">
+                                <div class="conf-fill-small" style="width: {{ det['confidence'] }}%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="empty-state" style="padding: 2rem 1rem;">
+                    <i class="fas fa-ghost"></i>
+                    <h3>No objects detected</h3>
+                    <p>No objects were found in Image B.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    {% else %}
+    <!-- Empty / Prompt to Pick Two Detections -->
+    <div class="empty-state">
+        <i class="fas fa-columns"></i>
+        {% if detections is defined and detections|length >= 2 %}
+        <h3>Select two detections above to compare</h3>
+        <p>Choose Image A and Image B from your detection history to view a side-by-side comparison.</p>
+        {% else %}
+        <h3>Not enough detections to compare</h3>
+        <p>Upload at least two images on the dashboard before comparing detection results.</p>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-primary" style="margin-top: 1rem;">
+            <i class="fas fa-cloud-upload-alt"></i> Go to Dashboard
+        </a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

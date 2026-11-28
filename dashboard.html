@@ -1,0 +1,714 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — DetectVision{% endblock %}
+
+{% block content %}
+<style>
+/* ── ROI Overlay ── */
+.roi-stage-outer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: var(--bg-primary);
+    padding: 0.5rem;
+}
+
+.roi-stage {
+    position: relative;
+    display: inline-block;
+    line-height: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.roi-stage img {
+    width: auto !important;
+    max-width: 100%;
+    max-height: 340px;
+    height: auto;
+    display: block;
+    object-fit: initial !important;
+}
+
+.roi-overlay {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    cursor: crosshair;
+    z-index: 5;
+}
+
+.roi-box {
+    position: absolute;
+    border: 2px solid var(--accent);
+    background: rgba(20, 184, 166, 0.08);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);
+    cursor: move;
+    touch-action: none;
+}
+
+.roi-handle {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background: #ffffff;
+    border: 2px solid var(--accent);
+    border-radius: 3px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+    touch-action: none;
+}
+
+.roi-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+.roi-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+.roi-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.roi-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+
+.preview-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.roi-coords-badge {
+    font-size: 0.75rem;
+    color: var(--accent);
+    background: rgba(20, 184, 166, 0.1);
+    border: 1px solid rgba(20, 184, 166, 0.25);
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Animated Onboarding Tour ── */
+.onboarding-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 10, 14, 0.78);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    animation: onboardingFadeIn 0.35s ease forwards;
+}
+
+.onboarding-backdrop.closing {
+    animation: onboardingFadeOut 0.28s ease forwards;
+}
+
+@keyframes onboardingFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes onboardingFadeOut {
+    from { opacity: 1; }
+    to   { opacity: 0; }
+}
+
+.onboarding-highlight {
+    position: relative;
+    z-index: 1110 !important;
+    box-shadow: 0 0 0 3px var(--accent), 0 0 32px rgba(20, 184, 166, 0.45) !important;
+    border-radius: var(--radius);
+    transition: box-shadow 0.3s ease;
+}
+
+.onboarding-modal {
+    position: relative;
+    z-index: 1120;
+    width: 100%;
+    max-width: 460px;
+    background: #18181d;
+    border: 1px solid rgba(20, 184, 166, 0.35);
+    border-radius: var(--radius);
+    padding: 2rem;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    animation: onboardingSlideIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes onboardingSlideIn {
+    from { opacity: 0; transform: translateY(20px) scale(0.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.onboarding-step-anim {
+    animation: onboardingStepSlide 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes onboardingStepSlide {
+    from { opacity: 0; transform: translateX(18px); }
+    to   { opacity: 1; transform: translateX(0); }
+}
+
+.onboarding-progress {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.25rem;
+}
+
+.onboarding-step-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+}
+
+.onboarding-dots {
+    display: flex;
+    gap: 6px;
+}
+
+.onboarding-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16);
+    transition: all 0.25s ease;
+}
+
+.onboarding-dot.active {
+    width: 22px;
+    border-radius: 999px;
+    background: var(--accent);
+}
+
+.onboarding-visual {
+    height: 130px;
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--border);
+    margin-bottom: 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+}
+
+.onboarding-visual-icon {
+    font-size: 2.8rem;
+    color: var(--accent);
+    animation: onboardingFloat 2.2s ease-in-out infinite;
+}
+
+@keyframes onboardingFloat {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-7px); }
+}
+
+/* Step 2 AI Detection Scan Animation */
+.ai-scan-frame {
+    width: 82%;
+    height: 92px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(135deg, rgba(20, 184, 166, 0.06), rgba(245, 158, 11, 0.06));
+}
+
+.ai-scan-beam {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    box-shadow: 0 0 14px var(--accent);
+    animation: scanSweep 2s ease-in-out infinite;
+}
+
+@keyframes scanSweep {
+    0%   { top: 4px; }
+    50%  { top: calc(100% - 7px); }
+    100% { top: 4px; }
+}
+
+.ai-demo-box {
+    position: absolute;
+    border: 2px solid var(--accent);
+    border-radius: 4px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: #fff;
+}
+
+.ai-demo-box span {
+    position: absolute;
+    top: -16px;
+    left: -2px;
+    background: var(--accent);
+    color: #0b0f0e;
+    padding: 1px 5px;
+    border-radius: 3px;
+    white-space: nowrap;
+}
+
+.ai-demo-box.box-1 {
+    left: 14%;
+    top: 26%;
+    width: 28%;
+    height: 54%;
+    animation: boxPop 2s ease-in-out infinite;
+}
+
+.ai-demo-box.box-2 {
+    right: 14%;
+    top: 32%;
+    width: 32%;
+    height: 48%;
+    border-color: var(--accent2);
+    animation: boxPop 2s ease-in-out 0.45s infinite;
+}
+
+.ai-demo-box.box-2 span {
+    background: var(--accent2);
+}
+
+@keyframes boxPop {
+    0%, 100% { opacity: 0.35; transform: scale(0.97); }
+    50%      { opacity: 1; transform: scale(1); }
+}
+
+.onboarding-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+    color: var(--text-primary);
+}
+
+.onboarding-desc {
+    font-size: 0.92rem;
+    color: var(--text-secondary);
+    margin-bottom: 1.5rem;
+    line-height: 1.55;
+}
+
+.onboarding-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+</style>
+
+<div class="dashboard">
+    <!-- Upload Section -->
+    <section class="upload-section" id="upload-section">
+        <div class="upload-card" id="upload-card">
+            <div class="upload-header">
+                <h2><i class="fas fa-cloud-upload-alt"></i> Upload Image for Detection</h2>
+                <p>Upload an image and our AI will detect and locate all objects in it</p>
+            </div>
+            <form method="POST" action="{{ url_for('upload') }}" enctype="multipart/form-data" id="upload-form">
+                <div class="upload-area" id="drop-area">
+                    <div class="upload-icon">
+                        <i class="fas fa-image"></i>
+                    </div>
+                    <p class="upload-text">Drag & drop an image here or click to browse</p>
+                    <p class="upload-hint">Supports: PNG, JPG, JPEG, WEBP, BMP (Max 16MB)</p>
+                    <input type="file" name="image" id="file-input" accept="image/*" required hidden>
+                    <button type="button" class="btn btn-outline" onclick="document.getElementById('file-input').click()">
+                        <i class="fas fa-folder-open"></i> Browse Files
+                    </button>
+                </div>
+                <div id="preview-container" class="preview-container" style="display:none;">
+                    <div class="roi-stage-outer">
+                        <div class="roi-stage" id="roi-stage">
+                            <img id="preview-image" src="" alt="Preview">
+                            <div class="roi-overlay" id="roi-overlay" style="display:none;">
+                                <div class="roi-box" id="roi-box">
+                                    <div class="roi-handle nw" data-handle="nw"></div>
+                                    <div class="roi-handle ne" data-handle="ne"></div>
+                                    <div class="roi-handle sw" data-handle="sw"></div>
+                                    <div class="roi-handle se" data-handle="se"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="preview-info">
+                        <span id="file-name"></span>
+                        <div class="preview-actions">
+                            <span id="roi-coords-badge" class="roi-coords-badge" style="display:none;"></span>
+                            <button type="button" class="btn btn-sm btn-outline" id="draw-roi-btn">
+                                <i class="fas fa-crop-alt"></i> Draw ROI
+                            </button>
+                            <button type="button" class="btn btn-sm btn-danger" id="remove-preview-btn" onclick="clearPreview()">
+                                <i class="fas fa-times"></i> Remove
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <input type="hidden" name="roi_x1" id="roi_x1" value="">
+                <input type="hidden" name="roi_y1" id="roi_y1" value="">
+                <input type="hidden" name="roi_x2" id="roi_x2" value="">
+                <input type="hidden" name="roi_y2" id="roi_y2" value="">
+                <button type="submit" class="btn btn-primary btn-full" id="detect-btn" disabled>
+                    <i class="fas fa-search"></i> Detect Objects
+                </button>
+            </form>
+        </div>
+    </section>
+
+    <!-- History Section -->
+    <section class="history-section" id="history-section">
+        <div class="section-header">
+            <h2><i class="fas fa-history"></i> Detection History</h2>
+            <span class="badge">{{ detections|length }} detection{{ 's' if detections|length != 1 }}</span>
+        </div>
+
+        {% if detections %}
+        <div class="history-grid">
+            {% for det in detections %}
+            <div class="history-card">
+                <div class="history-image">
+                    <a href="{{ url_for('result', detection_id=det['id']) }}">
+                        <img src="{{ url_for('static', filename='uploads/' + det['result_image']) }}"
+                             alt="{{ det['original_name'] }}" loading="lazy">
+                    </a>
+                </div>
+                <div class="history-info">
+                    <h3 class="history-title" title="{{ det['original_name'] }}">
+                        {{ det['original_name'] }}
+                    </h3>
+                    <div class="history-stats">
+                        <span class="stat">
+                            <i class="fas fa-cube"></i> {{ det['total_objects'] }} object{{ 's' if det['total_objects'] != 1 }}
+                        </span>
+                        <span class="stat">
+                            <i class="fas fa-tags"></i> {{ det['unique_classes'] }} class{{ 'es' if det['unique_classes'] != 1 }}
+                        </span>
+                        <span class="stat">
+                            <i class="fas fa-bullseye"></i> {{ det['avg_confidence'] }}%
+                        </span>
+                    </div>
+                    <div class="history-meta">
+                        <span class="timestamp">
+                            <i class="fas fa-clock"></i> {{ det['created_at'] }}
+                        </span>
+                    </div>
+                    <div class="history-actions">
+                        <a href="{{ url_for('result', detection_id=det['id']) }}" class="btn btn-sm btn-primary">
+                            <i class="fas fa-eye"></i> View Details
+                        </a>
+                        <form method="POST" action="{{ url_for('delete_detection', detection_id=det['id']) }}"
+                              style="display:inline;" onsubmit="return confirm('Delete this detection?')">
+                            <button type="submit" class="btn btn-sm btn-danger">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-inbox"></i>
+            <h3>No detections yet</h3>
+            <p>Upload your first image to get started!</p>
+        </div>
+        {% endif %}
+    </section>
+</div>
+
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    function initDashboardFeatures() {
+
+        // ===================================================================
+        // Feature 8: Region of Interest (ROI) — Plain JavaScript
+        // ===================================================================
+        const drawRoiBtn = document.getElementById('draw-roi-btn');
+        const roiStage = document.getElementById('roi-stage');
+        const roiOverlay = document.getElementById('roi-overlay');
+        const roiBox = document.getElementById('roi-box');
+        const roiBadge = document.getElementById('roi-coords-badge');
+        const previewImage = document.getElementById('preview-image');
+        const fileInput = document.getElementById('file-input');
+
+        const roiInputs = {
+            x1: document.getElementById('roi_x1'),
+            y1: document.getElementById('roi_y1'),
+            x2: document.getElementById('roi_x2'),
+            y2: document.getElementById('roi_y2')
+        };
+
+        let roiActive = false;
+        let roiRect = { x1: 15, y1: 15, x2: 85, y2: 85 };
+        const MIN_ROI_PCT = 5;
+
+        function clamp(val, min, max) {
+            return Math.min(Math.max(val, min), max);
+        }
+
+        function syncRoiUI() {
+            if (!roiActive) {
+                roiInputs.x1.value = '';
+                roiInputs.y1.value = '';
+                roiInputs.x2.value = '';
+                roiInputs.y2.value = '';
+                roiOverlay.style.display = 'none';
+                roiBadge.style.display = 'none';
+                drawRoiBtn.innerHTML = '<i class="fas fa-crop-alt"></i> Draw ROI';
+                return;
+            }
+
+            const x1 = Number(roiRect.x1.toFixed(1));
+            const y1 = Number(roiRect.y1.toFixed(1));
+            const x2 = Number(roiRect.x2.toFixed(1));
+            const y2 = Number(roiRect.y2.toFixed(1));
+
+            roiBox.style.left = x1 + '%';
+            roiBox.style.top = y1 + '%';
+            roiBox.style.width = (x2 - x1) + '%';
+            roiBox.style.height = (y2 - y1) + '%';
+
+            roiInputs.x1.value = x1;
+            roiInputs.y1.value = y1;
+            roiInputs.x2.value = x2;
+            roiInputs.y2.value = y2;
+
+            roiBadge.textContent = `ROI: ${x1}%, ${y1}% → ${x2}%, ${y2}%`;
+            roiBadge.style.display = 'inline-block';
+            roiOverlay.style.display = 'block';
+            drawRoiBtn.innerHTML = '<i class="fas fa-eraser"></i> Clear ROI';
+        }
+
+        function resetRoi() {
+            roiActive = false;
+            roiRect = { x1: 15, y1: 15, x2: 85, y2: 85 };
+            syncRoiUI();
+        }
+
+        if (drawRoiBtn) {
+            drawRoiBtn.addEventListener('click', () => {
+                if (roiActive) {
+                    resetRoi();
+                } else {
+                    roiActive = true;
+                    roiRect = { x1: 15, y1: 15, x2: 85, y2: 85 };
+                    syncRoiUI();
+                }
+            });
+        }
+
+        // Reset ROI whenever preview is cleared or a new file is selected
+        if (typeof window.clearPreview === 'function') {
+            const origClearPreview = window.clearPreview;
+            window.clearPreview = function () {
+                origClearPreview();
+                resetRoi();
+            };
+        }
+        if (fileInput) {
+            fileInput.addEventListener('change', resetRoi);
+        }
+        if (previewImage) {
+            previewImage.addEventListener('load', () => {
+                if (!previewImage.getAttribute('src')) {
+                    resetRoi();
+                }
+            });
+        }
+
+        // Pointer drag & corner-resize handlers
+        let dragState = null;
+
+        if (roiOverlay) {
+            roiOverlay.addEventListener('pointerdown', (e) => {
+                if (!roiActive) return;
+                e.preventDefault();
+
+                const stageRect = roiStage.getBoundingClientRect();
+                if (!stageRect.width || !stageRect.height) return;
+
+                const handleEl = e.target.closest('.roi-handle');
+                let mode = 'draw';
+                if (handleEl) {
+                    mode = handleEl.dataset.handle;
+                } else if (e.target === roiBox) {
+                    mode = 'move';
+                }
+
+                const pointerXPct = clamp(((e.clientX - stageRect.left) / stageRect.width) * 100, 0, 100);
+                const pointerYPct = clamp(((e.clientY - stageRect.top) / stageRect.height) * 100, 0, 100);
+
+                dragState = {
+                    mode,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    anchorX: pointerXPct,
+                    anchorY: pointerYPct,
+                    stageRect,
+                    startRect: { ...roiRect }
+                };
+            });
+        }
+
+        window.addEventListener('pointermove', (e) => {
+            if (!dragState || !roiActive) return;
+
+            const { mode, startX, startY, anchorX, anchorY, stageRect, startRect } = dragState;
+            const dxPct = ((e.clientX - startX) / stageRect.width) * 100;
+            const dyPct = ((e.clientY - startY) / stageRect.height) * 100;
+
+            if (mode === 'move') {
+                const w = startRect.x2 - startRect.x1;
+                const h = startRect.y2 - startRect.y1;
+                const nx1 = clamp(startRect.x1 + dxPct, 0, 100 - w);
+                const ny1 = clamp(startRect.y1 + dyPct, 0, 100 - h);
+                roiRect = { x1: nx1, y1: ny1, x2: nx1 + w, y2: ny1 + h };
+            } else if (mode === 'nw') {
+                roiRect.x1 = clamp(startRect.x1 + dxPct, 0, startRect.x2 - MIN_ROI_PCT);
+                roiRect.y1 = clamp(startRect.y1 + dyPct, 0, startRect.y2 - MIN_ROI_PCT);
+            } else if (mode === 'ne') {
+                roiRect.x2 = clamp(startRect.x2 + dxPct, startRect.x1 + MIN_ROI_PCT, 100);
+                roiRect.y1 = clamp(startRect.y1 + dyPct, 0, startRect.y2 - MIN_ROI_PCT);
+            } else if (mode === 'sw') {
+                roiRect.x1 = clamp(startRect.x1 + dxPct, 0, startRect.x2 - MIN_ROI_PCT);
+                roiRect.y2 = clamp(startRect.y2 + dyPct, startRect.y1 + MIN_ROI_PCT, 100);
+            } else if (mode === 'se') {
+                roiRect.x2 = clamp(startRect.x2 + dxPct, startRect.x1 + MIN_ROI_PCT, 100);
+                roiRect.y2 = clamp(startRect.y2 + dyPct, startRect.y1 + MIN_ROI_PCT, 100);
+            } else if (mode === 'draw') {
+                const curX = clamp(((e.clientX - stageRect.left) / stageRect.width) * 100, 0, 100);
+                const curY = clamp(((e.clientY - stageRect.top) / stageRect.height) * 100, 0, 100);
+                let x1 = Math.min(anchorX, curX);
+                let x2 = Math.max(anchorX, curX);
+                let y1 = Math.min(anchorY, curY);
+                let y2 = Math.max(anchorY, curY);
+                if (x2 - x1 < MIN_ROI_PCT) x2 = clamp(x1 + MIN_ROI_PCT, MIN_ROI_PCT, 100);
+                if (y2 - y1 < MIN_ROI_PCT) y2 = clamp(y1 + MIN_ROI_PCT, MIN_ROI_PCT, 100);
+                if (x2 - x1 < MIN_ROI_PCT) x1 = x2 - MIN_ROI_PCT;
+                if (y2 - y1 < MIN_ROI_PCT) y1 = y2 - MIN_ROI_PCT;
+                roiRect = { x1, y1, x2, y2 };
+            }
+
+            syncRoiUI();
+        });
+
+        window.addEventListener('pointerup', () => {
+            dragState = null;
+        });
+
+        // ===================================================================
+        // Feature 14: Animated Onboarding
+        // ===================================================================
+        const onboardingBackdrop = document.getElementById('onboarding-backdrop');
+        if (onboardingBackdrop) {
+            const stepLabel = document.getElementById('onboarding-step-label');
+            const dots = document.querySelectorAll('#onboarding-dots .onboarding-dot');
+            const stepContent = document.getElementById('onboarding-step-content');
+            const visualEl = document.getElementById('onboarding-visual');
+            const titleEl = document.getElementById('onboarding-title');
+            const descEl = document.getElementById('onboarding-desc');
+            const skipBtn = document.getElementById('onboarding-skip-btn');
+            const nextBtn = document.getElementById('onboarding-next-btn');
+
+            const uploadCard = document.getElementById('upload-card');
+            const historySection = document.getElementById('history-section');
+
+            const steps = [
+                {
+                    title: 'Upload an image',
+                    desc: 'Drag and drop or browse to select an image. You can also draw a Region of Interest (ROI) to focus detection on a specific area.',
+                    target: uploadCard,
+                    visualHtml: '<i class="fas fa-cloud-upload-alt onboarding-visual-icon"></i>',
+                    nextText: 'Next <i class="fas fa-arrow-right"></i>'
+                },
+                {
+                    title: 'AI detects objects',
+                    desc: 'YOLOv8 scans your image in real time, locating objects with bounding boxes, class labels, and confidence scores.',
+                    target: null,
+                    visualHtml: `
+                        <div class="ai-scan-frame">
+                            <div class="ai-scan-beam"></div>
+                            <div class="ai-demo-box box-1"><span>person 96%</span></div>
+                            <div class="ai-demo-box box-2"><span>car 92%</span></div>
+                        </div>
+                    `,
+                    nextText: 'Next <i class="fas fa-arrow-right"></i>'
+                },
+                {
+                    title: 'View detailed results',
+                    desc: 'Inspect annotated images, class breakdowns, and confidence metrics anytime from your Detection History.',
+                    target: historySection,
+                    visualHtml: '<i class="fas fa-chart-bar onboarding-visual-icon"></i>',
+                    nextText: 'Finish <i class="fas fa-check"></i>'
+                }
+            ];
+
+            let currentStep = 0;
+
+            function clearHighlights() {
+                if (uploadCard) uploadCard.classList.remove('onboarding-highlight');
+                if (historySection) historySection.classList.remove('onboarding-highlight');
+            }
+
+            function renderStep(index) {
+                const step = steps[index];
+                clearHighlights();
+
+                if (step.target) {
+                    step.target.classList.add('onboarding-highlight');
+                    step.target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+
+                stepLabel.textContent = `Step ${index + 1} of ${steps.length}`;
+                dots.forEach((dot, i) => dot.classList.toggle('active', i === index));
+
+                // Re-trigger slide animation
+                stepContent.classList.remove('onboarding-step-anim');
+                void stepContent.offsetWidth;
+                stepContent.classList.add('onboarding-step-anim');
+
+                visualEl.innerHTML = step.visualHtml;
+                titleEl.textContent = step.title;
+                descEl.textContent = step.desc;
+                nextBtn.innerHTML = step.nextText;
+            }
+
+            function dismissOnboarding() {
+                clearHighlights();
+                onboardingBackdrop.classList.add('closing');
+                fetch('{{ url_for("dismiss_onboarding") }}', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                }).catch(() => {});
+                setTimeout(() => {
+                    onboardingBackdrop.remove();
+                }, 280);
+            }
+
+            renderStep(0);
+
+            nextBtn.addEventListener('click', () => {
+                if (currentStep < steps.length - 1) {
+                    currentStep += 1;
+                    renderStep(currentStep);
+                } else {
+                    dismissOnboarding();
+                }
+            });
+
+            skipBtn.addEventListener('click', dismissOnboarding);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDashboardFeatures);
+    } else {
+        initDashboardFeatures();
+    }
+})();
+</script>
+{% endblock %}

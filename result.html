@@ -1,0 +1,521 @@
+{% extends "base.html" %}
+{% block title %}Detection Result — DetectVision{% endblock %}
+
+{% block content %}
+<style>
+    .result-header-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+
+    .export-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+    }
+
+    .image-comparison {
+        align-items: start;
+    }
+
+    .detected-image-column {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+
+    .zoomed-crop-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.85rem 1.2rem;
+        border-bottom: 1px solid var(--border);
+        gap: 0.75rem;
+    }
+
+    .zoomed-crop-header h3 {
+        padding: 0;
+        border-bottom: none;
+        font-size: 0.95rem;
+        flex-wrap: wrap;
+    }
+
+    .zoom-crop-meta {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+    }
+
+    .zoom-crop-wrapper {
+        min-height: 220px;
+        background: rgba(0, 0, 0, 0.3);
+    }
+
+    #zoom-crop-canvas {
+        max-width: 100%;
+        height: auto;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--accent);
+        box-shadow: 0 0 20px var(--accent-glow);
+    }
+
+    .zoom-crop-footer {
+        padding: 0.65rem 1.2rem;
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+        border-top: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.02);
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .section-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1rem;
+    }
+
+    .section-toolbar h2 {
+        margin-bottom: 0;
+    }
+
+    .confidence-filter-control {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        background: var(--bg-glass);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 0.5rem 0.95rem;
+        flex-wrap: wrap;
+    }
+
+    .confidence-filter-control label {
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .confidence-filter-control label i {
+        color: var(--accent);
+    }
+
+    #confidence-slider {
+        width: 160px;
+        accent-color: var(--accent);
+        cursor: pointer;
+    }
+
+    .threshold-badge {
+        background: rgba(20, 184, 166, 0.14);
+        color: var(--accent);
+        border: 1px solid rgba(20, 184, 166, 0.3);
+        padding: 0.15rem 0.55rem;
+        border-radius: 6px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        min-width: 48px;
+        text-align: center;
+    }
+
+    .filter-count-text {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+
+    .detection-table tbody tr.detection-row {
+        cursor: pointer;
+        transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .detection-table tbody tr.detection-row.active-row {
+        background: rgba(20, 184, 166, 0.16);
+        box-shadow: inset 4px 0 0 var(--accent);
+    }
+
+    .detection-table tbody tr.detection-row.active-row td:first-child {
+        color: var(--accent);
+        font-weight: 700;
+    }
+
+    .no-filtered-cell {
+        text-align: center;
+        padding: 1.5rem 1rem !important;
+        color: var(--text-muted);
+    }
+</style>
+
+<div class="result-page">
+    <!-- Back Button -->
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline back-btn">
+        <i class="fas fa-arrow-left"></i> Back to Dashboard
+    </a>
+
+    <!-- Result Header -->
+    <div class="result-header">
+        <div class="result-header-top">
+            <div>
+                <h1><i class="fas fa-search-plus"></i> Detection Results</h1>
+                <p class="result-filename">
+                    <i class="fas fa-file-image"></i> {{ detection['original_name'] }}
+                    <span class="timestamp"><i class="fas fa-clock"></i> {{ detection['created_at'] }}</span>
+                </p>
+            </div>
+            <div class="export-actions">
+                <a href="{{ url_for('export_detection', detection_id=detection['id'], format='json') }}"
+                   class="btn btn-outline btn-sm">
+                    <i class="fas fa-file-code"></i> Export JSON
+                </a>
+                <a href="{{ url_for('export_detection', detection_id=detection['id'], format='csv') }}"
+                   class="btn btn-outline btn-sm">
+                    <i class="fas fa-file-csv"></i> Export CSV
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="summary-grid">
+        <div class="summary-card">
+            <div class="summary-icon" style="background: linear-gradient(135deg, #14b8a6, #0d9488);">
+                <i class="fas fa-cube"></i>
+            </div>
+            <div class="summary-data">
+                <h3 id="summary-total-objects">{{ detection['total_objects'] }}</h3>
+                <p>Objects Detected</p>
+            </div>
+        </div>
+        <div class="summary-card">
+            <div class="summary-icon" style="background: linear-gradient(135deg, #f59e0b, #d97706);">
+                <i class="fas fa-tags"></i>
+            </div>
+            <div class="summary-data">
+                <h3 id="summary-unique-classes">{{ detection['unique_classes'] }}</h3>
+                <p>Unique Classes</p>
+            </div>
+        </div>
+        <div class="summary-card">
+            <div class="summary-icon" style="background: linear-gradient(135deg, #3b82f6, #2563eb);">
+                <i class="fas fa-bullseye"></i>
+            </div>
+            <div class="summary-data">
+                <h3 id="summary-avg-confidence">{{ detection['avg_confidence'] }}%</h3>
+                <p>Avg Confidence</p>
+            </div>
+        </div>
+        <div class="summary-card">
+            <div class="summary-icon" style="background: linear-gradient(135deg, #22c55e, #16a34a);">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <div class="summary-data">
+                <h3>YOLOv8</h3>
+                <p>Detection Model</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Image Comparison -->
+    <div class="image-comparison">
+        <div class="image-panel">
+            <h3><i class="fas fa-image"></i> Original Image</h3>
+            <div class="image-wrapper">
+                <img src="{{ url_for('static', filename='uploads/' + detection['image_file']) }}"
+                     alt="Original" loading="lazy">
+            </div>
+        </div>
+        <div class="detected-image-column">
+            <div class="image-panel">
+                <h3><i class="fas fa-object-group"></i> Detected Objects</h3>
+                <div class="image-wrapper">
+                    <img id="result-image"
+                         src="{{ url_for('static', filename='uploads/' + detection['result_image']) }}"
+                         alt="Detection Result">
+                </div>
+            </div>
+
+            <!-- Zoomed Crop Panel (Interactive Result Viewer) -->
+            <div id="zoomed-crop-panel" class="image-panel" style="display: none;">
+                <div class="zoomed-crop-header">
+                    <h3>
+                        <i class="fas fa-crop-alt"></i> Zoomed Crop:
+                        <span id="zoom-crop-title" class="object-badge"></span>
+                        <span id="zoom-crop-conf" class="zoom-crop-meta"></span>
+                    </h3>
+                    <button type="button" id="close-zoom-crop" class="btn btn-outline btn-sm" title="Close zoomed view">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="image-wrapper zoom-crop-wrapper">
+                    <canvas id="zoom-crop-canvas"></canvas>
+                </div>
+                <div id="zoom-crop-coords" class="zoom-crop-footer"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Class Summary -->
+    {% if class_summary %}
+    <div class="detail-section">
+        <h2><i class="fas fa-chart-bar"></i> Class Summary</h2>
+        <div class="class-summary-grid">
+            {% for cls, data in class_summary.items() %}
+            <div class="class-card">
+                <div class="class-name">{{ cls }}</div>
+                <div class="class-stats">
+                    <div class="class-stat">
+                        <span class="label">Count</span>
+                        <span class="value">{{ data.count }}</span>
+                    </div>
+                    <div class="class-stat">
+                        <span class="label">Avg</span>
+                        <span class="value">{{ data.avg_confidence }}%</span>
+                    </div>
+                    <div class="class-stat">
+                        <span class="label">Max</span>
+                        <span class="value">{{ data.max_confidence }}%</span>
+                    </div>
+                    <div class="class-stat">
+                        <span class="label">Min</span>
+                        <span class="value">{{ data.min_confidence }}%</span>
+                    </div>
+                </div>
+                <div class="confidence-bar">
+                    <div class="confidence-fill" style="width: {{ data.avg_confidence }}%;
+                         background: {% if data.avg_confidence >= 80 %}#43e97b{% elif data.avg_confidence >= 50 %}#ffd93d{% else %}#f5576c{% endif %};">
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Detection Details Table -->
+    {% if detections %}
+    <div class="detail-section">
+        <div class="section-toolbar">
+            <h2><i class="fas fa-list-alt"></i> All Detected Objects</h2>
+            <div class="confidence-filter-control">
+                <label for="confidence-slider">
+                    <i class="fas fa-sliders-h"></i> Confidence Threshold:
+                </label>
+                <input type="range" id="confidence-slider" min="0" max="100" value="0" step="1">
+                <span id="confidence-value" class="threshold-badge">0%</span>
+                <span class="filter-count-text">
+                    (<span id="visible-count">{{ detections|length }}</span> / {{ detections|length }})
+                </span>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="detection-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Object Class</th>
+                        <th>Confidence</th>
+                        <th>Position (x1, y1)</th>
+                        <th>Position (x2, y2)</th>
+                        <th>Width</th>
+                        <th>Height</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for det in detections %}
+                    <tr class="detection-row"
+                        data-x1="{{ det.bbox.x1 }}"
+                        data-y1="{{ det.bbox.y1 }}"
+                        data-x2="{{ det.bbox.x2 }}"
+                        data-y2="{{ det.bbox.y2 }}"
+                        data-class="{{ det.class }}"
+                        data-conf="{{ det.confidence }}">
+                        <td>{{ loop.index }}</td>
+                        <td>
+                            <span class="object-badge">{{ det.class }}</span>
+                        </td>
+                        <td>
+                            <div class="confidence-inline">
+                                <span class="conf-value {% if det.confidence >= 80 %}high{% elif det.confidence >= 50 %}medium{% else %}low{% endif %}">
+                                    {{ det.confidence }}%
+                                </span>
+                                <div class="conf-bar-small">
+                                    <div class="conf-fill-small" style="width: {{ det.confidence }}%;"></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>({{ det.bbox.x1 }}, {{ det.bbox.y1 }})</td>
+                        <td>({{ det.bbox.x2 }}, {{ det.bbox.y2 }})</td>
+                        <td>{{ det.width }}px</td>
+                        <td>{{ det.height }}px</td>
+                    </tr>
+                    {% endfor %}
+                    <tr id="no-filtered-results" style="display: none;">
+                        <td colspan="7" class="no-filtered-cell">
+                            No detected objects match this confidence threshold.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <i class="fas fa-ghost"></i>
+        <h3>No objects detected</h3>
+        <p>The model did not find any recognizable objects in this image.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const slider = document.getElementById('confidence-slider');
+    const sliderVal = document.getElementById('confidence-value');
+    const visibleCountEl = document.getElementById('visible-count');
+    const summaryTotalEl = document.getElementById('summary-total-objects');
+    const summaryClassesEl = document.getElementById('summary-unique-classes');
+    const summaryAvgConfEl = document.getElementById('summary-avg-confidence');
+    const noFilteredRow = document.getElementById('no-filtered-results');
+    const rows = Array.from(document.querySelectorAll('.detection-table tbody tr.detection-row'));
+
+    // Feature 6: Confidence Threshold Slider
+    function applyConfidenceFilter() {
+        if (!slider) return;
+        const threshold = parseFloat(slider.value) || 0;
+        sliderVal.textContent = `${threshold}%`;
+
+        let visibleCount = 0;
+        let confSum = 0;
+        const uniqueClasses = new Set();
+
+        rows.forEach((row) => {
+            const conf = parseFloat(row.dataset.conf) || 0;
+            const cls = row.dataset.class || '';
+            if (conf >= threshold) {
+                row.style.display = '';
+                visibleCount += 1;
+                confSum += conf;
+                if (cls) uniqueClasses.add(cls);
+            } else {
+                row.style.display = 'none';
+            }
+        });
+
+        if (visibleCountEl) visibleCountEl.textContent = visibleCount;
+        if (summaryTotalEl) summaryTotalEl.textContent = visibleCount;
+        if (summaryClassesEl) summaryClassesEl.textContent = uniqueClasses.size;
+        if (summaryAvgConfEl) {
+            const avg = visibleCount > 0 ? (confSum / visibleCount).toFixed(1) : '0.0';
+            summaryAvgConfEl.textContent = `${avg}%`;
+        }
+        if (noFilteredRow) {
+            noFilteredRow.style.display = visibleCount === 0 ? '' : 'none';
+        }
+    }
+
+    if (slider) {
+        slider.addEventListener('input', applyConfidenceFilter);
+    }
+
+    // Feature 11: Interactive Result Viewer (Row Highlight + Zoomed Crop)
+    const resultImg = document.getElementById('result-image');
+    const zoomPanel = document.getElementById('zoomed-crop-panel');
+    const zoomCanvas = document.getElementById('zoom-crop-canvas');
+    const zoomTitle = document.getElementById('zoom-crop-title');
+    const zoomConf = document.getElementById('zoom-crop-conf');
+    const zoomCoords = document.getElementById('zoom-crop-coords');
+    const closeZoomBtn = document.getElementById('close-zoom-crop');
+
+    let pendingCrop = null;
+
+    function renderCrop(img, x1, y1, x2, y2) {
+        if (!zoomCanvas || !img.naturalWidth || !img.naturalHeight) return;
+
+        const natW = img.naturalWidth;
+        const natH = img.naturalHeight;
+        const sx = Math.max(0, Math.min(natW - 1, x1));
+        const sy = Math.max(0, Math.min(natH - 1, y1));
+        const sw = Math.max(1, Math.min(natW - sx, x2 - sx));
+        const sh = Math.max(1, Math.min(natH - sy, y2 - sy));
+
+        const maxW = 520;
+        const maxH = 340;
+        const scale = Math.min(maxW / sw, maxH / sh);
+        const targetW = Math.max(1, Math.round(sw * scale));
+        const targetH = Math.max(1, Math.round(sh * scale));
+
+        zoomCanvas.width = targetW;
+        zoomCanvas.height = targetH;
+
+        const ctx = zoomCanvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.clearRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    }
+
+    if (resultImg) {
+        resultImg.addEventListener('load', () => {
+            if (pendingCrop) {
+                renderCrop(resultImg, pendingCrop.x1, pendingCrop.y1, pendingCrop.x2, pendingCrop.y2);
+                pendingCrop = null;
+            }
+        });
+    }
+
+    rows.forEach((row) => {
+        row.addEventListener('click', () => {
+            rows.forEach((r) => r.classList.remove('active-row'));
+            row.classList.add('active-row');
+
+            const x1 = parseFloat(row.dataset.x1) || 0;
+            const y1 = parseFloat(row.dataset.y1) || 0;
+            const x2 = parseFloat(row.dataset.x2) || 0;
+            const y2 = parseFloat(row.dataset.y2) || 0;
+            const cls = row.dataset.class || '';
+            const conf = row.dataset.conf || '0';
+
+            if (zoomTitle) zoomTitle.textContent = cls;
+            if (zoomConf) zoomConf.textContent = `${conf}%`;
+            if (zoomCoords) {
+                const w = Math.max(0, x2 - x1).toFixed(1);
+                const h = Math.max(0, y2 - y1).toFixed(1);
+                zoomCoords.innerHTML = `<span>BBox: (${x1}, ${y1}) → (${x2}, ${y2})</span><span>Size: ${w}px × ${h}px</span>`;
+            }
+            if (zoomPanel) {
+                zoomPanel.style.display = 'block';
+            }
+
+            if (resultImg) {
+                if (resultImg.complete && resultImg.naturalWidth > 0) {
+                    renderCrop(resultImg, x1, y1, x2, y2);
+                } else {
+                    pendingCrop = { x1, y1, x2, y2 };
+                }
+            }
+        });
+    });
+
+    if (closeZoomBtn) {
+        closeZoomBtn.addEventListener('click', () => {
+            rows.forEach((r) => r.classList.remove('active-row'));
+            if (zoomPanel) zoomPanel.style.display = 'none';
+            pendingCrop = null;
+        });
+    }
+});
+</script>
+{% endblock %}

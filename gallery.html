@@ -1,0 +1,668 @@
+{% extends "base.html" %}
+{% block title %}Gallery — DetectVision{% endblock %}
+
+{% block content %}
+<style>
+    .gallery-page {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .gallery-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .gallery-header-left h1 {
+        font-size: 1.75rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 0.25rem;
+    }
+
+    .gallery-header-left h1 i {
+        color: var(--accent);
+    }
+
+    .gallery-header-left p {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+    }
+
+    .gallery-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    /* Filter Bar */
+    .gallery-filter-bar {
+        background: var(--bg-glass);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.25rem 1.5rem;
+        margin-bottom: 2rem;
+        box-shadow: var(--shadow);
+        display: grid;
+        grid-template-columns: 2fr 1.2fr 1.5fr 1.2fr auto;
+        gap: 1.25rem;
+        align-items: end;
+    }
+
+    .filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+    }
+
+    .filter-group label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+    }
+
+    .filter-group label i {
+        color: var(--accent);
+        margin-right: 4px;
+    }
+
+    .conf-badge {
+        background: rgba(20, 184, 166, 0.14);
+        color: var(--accent);
+        border: 1px solid rgba(20, 184, 166, 0.28);
+        padding: 0.1rem 0.5rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .search-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .search-input-wrap i {
+        position: absolute;
+        left: 0.9rem;
+        color: var(--text-muted);
+        font-size: 0.85rem;
+        pointer-events: none;
+    }
+
+    .filter-control {
+        width: 100%;
+        padding: 0.65rem 0.9rem;
+        background: var(--bg-input);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text-primary);
+        font-size: 0.9rem;
+        font-family: inherit;
+        transition: var(--transition);
+    }
+
+    .search-input-wrap .filter-control {
+        padding-left: 2.3rem;
+    }
+
+    .filter-control:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .filter-control option {
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+    }
+
+    .range-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        outline: none;
+        margin: 0.85rem 0;
+        cursor: pointer;
+    }
+
+    .range-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #ffffff;
+        box-shadow: 0 0 10px var(--accent-glow);
+        cursor: pointer;
+        transition: transform 0.15s ease;
+    }
+
+    .range-slider::-webkit-slider-thumb:hover {
+        transform: scale(1.15);
+    }
+
+    .range-slider::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #ffffff;
+        box-shadow: 0 0 10px var(--accent-glow);
+        cursor: pointer;
+    }
+
+    /* Masonry Grid */
+    .gallery-masonry {
+        column-count: 3;
+        column-gap: 1.5rem;
+    }
+
+    .gallery-card {
+        display: inline-block;
+        width: 100%;
+        break-inside: avoid;
+        -webkit-column-break-inside: avoid;
+        margin-bottom: 1.5rem;
+        background: var(--bg-glass);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        text-decoration: none;
+        color: inherit;
+        box-shadow: var(--shadow);
+        transition: transform 0.25s cubic-bezier(.4, 0, .2, 1),
+                    border-color 0.25s ease,
+                    box-shadow 0.25s ease,
+                    opacity 0.25s ease;
+        animation: galleryFadeIn 0.28s ease both;
+    }
+
+    .gallery-card:hover {
+        transform: translateY(-4px);
+        border-color: var(--accent);
+        box-shadow: var(--shadow-lg), 0 0 24px rgba(20, 184, 166, 0.15);
+    }
+
+    .gallery-card.is-hidden {
+        display: none;
+    }
+
+    @keyframes galleryFadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(8px) scale(0.98);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    .gallery-thumb {
+        position: relative;
+        background: var(--bg-primary);
+        overflow: hidden;
+    }
+
+    .gallery-thumb img {
+        width: 100%;
+        height: auto;
+        display: block;
+        transition: transform 0.35s cubic-bezier(.4, 0, .2, 1);
+    }
+
+    .gallery-card:hover .gallery-thumb img {
+        transform: scale(1.03);
+    }
+
+    .gallery-thumb-overlay {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        display: flex;
+        gap: 0.4rem;
+    }
+
+    .thumb-pill {
+        background: rgba(17, 17, 19, 0.78);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: var(--text-primary);
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .thumb-pill.high { color: var(--success); border-color: rgba(34, 197, 94, 0.35); }
+    .thumb-pill.medium { color: var(--warning); border-color: rgba(245, 158, 11, 0.35); }
+    .thumb-pill.low { color: var(--danger); border-color: rgba(239, 68, 68, 0.35); }
+
+    .gallery-card-body {
+        padding: 1.1rem 1.2rem;
+    }
+
+    .gallery-card-title {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin-bottom: 0.65rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .gallery-card-stats {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.65rem;
+    }
+
+    .gallery-stat {
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .gallery-stat i {
+        color: var(--accent);
+        font-size: 0.78rem;
+    }
+
+    .gallery-card-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 0.6rem;
+        border-top: 1px solid var(--border);
+        font-size: 0.76rem;
+        color: var(--text-muted);
+    }
+
+    .gallery-card-cta {
+        color: var(--accent);
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        opacity: 0.85;
+        transition: var(--transition);
+    }
+
+    .gallery-card:hover .gallery-card-cta {
+        opacity: 1;
+        transform: translateX(2px);
+    }
+
+    .gallery-empty {
+        background: var(--bg-glass);
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+        padding: 4rem 2rem;
+        text-align: center;
+        color: var(--text-muted);
+    }
+
+    .gallery-empty i {
+        font-size: 3.2rem;
+        margin-bottom: 1rem;
+        opacity: 0.35;
+        color: var(--accent);
+    }
+
+    .gallery-empty h3 {
+        font-size: 1.2rem;
+        color: var(--text-primary);
+        margin-bottom: 0.45rem;
+    }
+
+    .gallery-empty p {
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+        margin-bottom: 1.25rem;
+    }
+
+    @media (max-width: 1100px) {
+        .gallery-filter-bar {
+            grid-template-columns: 1fr 1fr;
+        }
+        .gallery-masonry {
+            column-count: 2;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .gallery-filter-bar {
+            grid-template-columns: 1fr;
+        }
+        .gallery-masonry {
+            column-count: 1;
+        }
+    }
+</style>
+
+<div class="gallery-page">
+    <!-- Header -->
+    <div class="gallery-header">
+        <div class="gallery-header-left">
+            <h1><i class="fas fa-images"></i> Detection Gallery</h1>
+            <p>Browse, filter, and sort all of your object detection results</p>
+        </div>
+        <div class="gallery-header-actions">
+            <span class="badge" id="gallery-count-badge">
+                {{ detections|length }} result{{ 's' if detections|length != 1 }}
+            </span>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline btn-sm">
+                <i class="fas fa-arrow-left"></i> Dashboard
+            </a>
+        </div>
+    </div>
+
+    <!-- Filter Bar -->
+    <div class="gallery-filter-bar" role="region" aria-label="Gallery filters">
+        <div class="filter-group">
+            <label for="gallery-search">
+                <span><i class="fas fa-search"></i> Search Filename</span>
+            </label>
+            <div class="search-input-wrap">
+                <i class="fas fa-search"></i>
+                <input type="search"
+                       id="gallery-search"
+                       class="filter-control"
+                       placeholder="Filter by filename…"
+                       autocomplete="off">
+            </div>
+        </div>
+
+        <div class="filter-group">
+            <label for="gallery-class-filter">
+                <span><i class="fas fa-tags"></i> Object Class</span>
+            </label>
+            <select id="gallery-class-filter" class="filter-control">
+                <option value="">All Classes</option>
+                {% for cls in all_classes %}
+                <option value="{{ cls }}" {% if class_name and class_name|lower == cls|lower %}selected{% endif %}>
+                    {{ cls|capitalize }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label for="gallery-conf-slider">
+                <span><i class="fas fa-bullseye"></i> Min Avg Confidence</span>
+                <span class="conf-badge" id="gallery-conf-value">{{ (min_conf | int) if min_conf is not none else 0 }}%</span>
+            </label>
+            <input type="range"
+                   id="gallery-conf-slider"
+                   class="range-slider"
+                   min="0"
+                   max="100"
+                   step="1"
+                   value="{{ (min_conf | int) if min_conf is not none else 0 }}">
+        </div>
+
+        <div class="filter-group">
+            <label for="gallery-sort">
+                <span><i class="fas fa-sort-amount-down"></i> Sort By</span>
+            </label>
+            <select id="gallery-sort" class="filter-control">
+                <option value="date" {% if sort == 'date' or not sort %}selected{% endif %}>Date (Newest)</option>
+                <option value="confidence" {% if sort == 'confidence' %}selected{% endif %}>Confidence (Highest)</option>
+                <option value="objects" {% if sort == 'objects' %}selected{% endif %}>Object Count (Most)</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <button type="button" id="gallery-reset-btn" class="btn btn-outline btn-sm" style="height: 40px;">
+                <i class="fas fa-undo"></i> Reset
+            </button>
+        </div>
+    </div>
+
+    {% if detections %}
+    <!-- Masonry Grid -->
+    <div class="gallery-masonry" id="gallery-grid">
+        {% for det in detections %}
+        <a href="{{ url_for('result', detection_id=det['id']) }}"
+           class="gallery-card"
+           data-id="{{ det['id'] }}"
+           data-filename="{{ det['original_name'] | lower | e }}"
+           data-confidence="{{ det['avg_confidence'] }}"
+           data-objects="{{ det['total_objects'] }}"
+           data-date="{{ det['created_at'] }}"
+           data-results="{{ (det['results_json'] or '[]') | e }}">
+            <div class="gallery-thumb">
+                <img src="{{ url_for('static', filename='uploads/' + det['result_image']) }}"
+                     alt="{{ det['original_name'] }}"
+                     loading="lazy">
+                <div class="gallery-thumb-overlay">
+                    <span class="thumb-pill {% if det['avg_confidence'] >= 80 %}high{% elif det['avg_confidence'] >= 50 %}medium{% else %}low{% endif %}">
+                        <i class="fas fa-bullseye"></i> {{ det['avg_confidence'] }}%
+                    </span>
+                </div>
+            </div>
+            <div class="gallery-card-body">
+                <h3 class="gallery-card-title" title="{{ det['original_name'] }}">
+                    {{ det['original_name'] }}
+                </h3>
+                <div class="gallery-card-stats">
+                    <span class="gallery-stat">
+                        <i class="fas fa-cube"></i> {{ det['total_objects'] }} object{{ 's' if det['total_objects'] != 1 }}
+                    </span>
+                    <span class="gallery-stat">
+                        <i class="fas fa-percentage"></i> {{ det['avg_confidence'] }}% avg
+                    </span>
+                </div>
+                <div class="gallery-card-footer">
+                    <span><i class="fas fa-clock"></i> {{ det['created_at'] }}</span>
+                    <span class="gallery-card-cta">View <i class="fas fa-chevron-right"></i></span>
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+
+    <!-- Empty State for Filtered Results -->
+    <div class="gallery-empty" id="gallery-empty-state" style="display: none;">
+        <i class="fas fa-filter"></i>
+        <h3>No matching detections found</h3>
+        <p>Try adjusting your search query, class filter, or minimum confidence threshold.</p>
+        <button type="button" id="empty-reset-btn" class="btn btn-primary btn-sm">
+            <i class="fas fa-undo"></i> Clear All Filters
+        </button>
+    </div>
+    {% else %}
+    <!-- Initial Empty State -->
+    <div class="gallery-empty">
+        <i class="fas fa-images"></i>
+        <h3>Your gallery is empty</h3>
+        <p>Run your first object detection from the dashboard to see results here.</p>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-primary btn-sm">
+            <i class="fas fa-cloud-upload-alt"></i> Upload an Image
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const grid         = document.getElementById('gallery-grid');
+    const searchInput  = document.getElementById('gallery-search');
+    const classSelect  = document.getElementById('gallery-class-filter');
+    const confSlider   = document.getElementById('gallery-conf-slider');
+    const confValue    = document.getElementById('gallery-conf-value');
+    const sortSelect   = document.getElementById('gallery-sort');
+    const resetBtn     = document.getElementById('gallery-reset-btn');
+    const emptyReset   = document.getElementById('empty-reset-btn');
+    const emptyState   = document.getElementById('gallery-empty-state');
+    const countBadge   = document.getElementById('gallery-count-badge');
+
+    const initialClass = {{ (class_name or '') | tojson }};
+    const cards = grid ? Array.from(grid.querySelectorAll('.gallery-card')) : [];
+
+    // Pre-parse detected classes per card for fast, reload-free filtering
+    cards.forEach((card) => {
+        let classes = [];
+        try {
+            const parsed = JSON.parse(card.dataset.results || '[]');
+            if (Array.isArray(parsed)) {
+                classes = [...new Set(
+                    parsed
+                        .map((item) => (item && item.class ? String(item.class).toLowerCase() : ''))
+                        .filter(Boolean)
+                )];
+            }
+        } catch (err) {
+            classes = [];
+        }
+        card._classes = classes;
+        card._id = Number(card.dataset.id || 0);
+        card._confidence = parseFloat(card.dataset.confidence || '0');
+        card._objects = parseInt(card.dataset.objects || '0', 10);
+        card._date = card.dataset.date || '';
+        card._filename = (card.dataset.filename || '').toLowerCase();
+    });
+
+    // Fetch dynamic class list from /api/classes
+    if (classSelect) {
+        fetch("{{ url_for('api_classes') }}")
+            .then((response) => {
+                if (!response.ok) throw new Error('Failed to fetch classes');
+                return response.json();
+            })
+            .then((classes) => {
+                if (!Array.isArray(classes)) return;
+                const activeClass = classSelect.value || initialClass;
+                classSelect.innerHTML = '<option value="">All Classes</option>';
+
+                classes.forEach((cls) => {
+                    const opt = document.createElement('option');
+                    opt.value = cls;
+                    opt.textContent = cls.charAt(0).toUpperCase() + cls.slice(1);
+                    if (activeClass && cls.toLowerCase() === activeClass.toLowerCase()) {
+                        opt.selected = true;
+                    }
+                    classSelect.appendChild(opt);
+                });
+            })
+            .catch((err) => {
+                console.warn('Could not load classes from /api/classes:', err);
+            });
+    }
+
+    function updateGallery() {
+        if (!grid) return;
+
+        const query       = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        const selectedCls = (classSelect ? classSelect.value : '').trim().toLowerCase();
+        const minConf     = confSlider ? parseFloat(confSlider.value) : 0;
+        const sortBy      = sortSelect ? sortSelect.value : 'date';
+
+        if (confValue) {
+            confValue.textContent = `${Math.round(minConf)}%`;
+        }
+
+        // Sort cards smoothly in memory
+        const sorted = [...cards].sort((a, b) => {
+            if (sortBy === 'confidence') {
+                if (b._confidence !== a._confidence) return b._confidence - a._confidence;
+                return b._id - a._id;
+            }
+            if (sortBy === 'objects') {
+                if (b._objects !== a._objects) return b._objects - a._objects;
+                return b._id - a._id;
+            }
+            // Default: date descending
+            if (b._date !== a._date) return b._date.localeCompare(a._date);
+            return b._id - a._id;
+        });
+
+        let visibleCount = 0;
+        const fragment = document.createDocumentFragment();
+
+        sorted.forEach((card) => {
+            const matchesName  = !query || card._filename.includes(query);
+            const matchesClass = !selectedCls || card._classes.includes(selectedCls);
+            const matchesConf  = card._confidence >= minConf;
+            const visible      = matchesName && matchesClass && matchesConf;
+
+            if (visible) {
+                card.classList.remove('is-hidden');
+                visibleCount += 1;
+            } else {
+                card.classList.add('is-hidden');
+            }
+            fragment.appendChild(card);
+        });
+
+        grid.appendChild(fragment);
+
+        if (countBadge) {
+            countBadge.textContent = `${visibleCount} result${visibleCount === 1 ? '' : 's'}`;
+        }
+
+        if (emptyState) {
+            if (visibleCount === 0) {
+                grid.style.display = 'none';
+                emptyState.style.display = 'block';
+            } else {
+                grid.style.display = '';
+                emptyState.style.display = 'none';
+            }
+        }
+    }
+
+    function resetFilters() {
+        if (searchInput) searchInput.value = '';
+        if (classSelect) classSelect.value = '';
+        if (confSlider) confSlider.value = '0';
+        if (sortSelect) sortSelect.value = 'date';
+        updateGallery();
+    }
+
+    if (searchInput) searchInput.addEventListener('input', updateGallery);
+    if (classSelect) classSelect.addEventListener('change', updateGallery);
+    if (confSlider)  confSlider.addEventListener('input', updateGallery);
+    if (sortSelect)  sortSelect.addEventListener('change', updateGallery);
+    if (resetBtn)    resetBtn.addEventListener('click', resetFilters);
+    if (emptyReset)  emptyReset.addEventListener('click', resetFilters);
+
+    // Run once on load to sync badge and slider value
+    updateGallery();
+});
+</script>
+{% endblock %}
